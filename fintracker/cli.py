@@ -521,7 +521,7 @@ def cmd_web(args):
         sys.exit('The web interface needs Flask. Install it with: pip install "fintracker[web]"')
     app = create_app()
     print(f"fintracker is running at http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
-    app.run(host="127.0.0.1", port=args.port)
+    app.run(host=args.host, port=args.port)
 
 
 def main():
@@ -613,6 +613,8 @@ def main():
 
     p_web = sub.add_parser("web", help="start the local web interface")
     p_web.add_argument("--port", type=int, default=5000)
+    p_web.add_argument("--host", default="127.0.0.1",
+                       help="address to listen on (default: 127.0.0.1; use 0.0.0.0 inside a container)")
     p_web.set_defaults(func=cmd_web)
 
     args = parser.parse_args()

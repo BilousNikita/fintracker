@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    image: fintracker
+    command: ["web", "--host", "0.0.0.0", "--port", "5000"]
+    ports:
+      # Published on the host's loopback only, so the UI stays local
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - fintracker-data:/data
+
+  cli:
+    image: fintracker
+    profiles: ["cli"]
+    volumes:
+      - fintracker-data:/data
+
+volumes:
+  fintracker-data:

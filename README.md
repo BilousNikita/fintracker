@@ -144,8 +144,24 @@ fintracker web              # http://127.0.0.1:5000
 fintracker web --port 8080
 ```
 
-The server listens on `127.0.0.1` only, rejects requests for other hosts and
-protects every form with a CSRF token. It uses the same database as the CLI.
+By default the server listens on `127.0.0.1` only (`--host` changes this, e.g.
+inside a container). It rejects requests addressed to other hosts and protects
+every form with a CSRF token. It uses the same database as the CLI.
+
+## Run with Docker
+
+```bash
+# Web UI at http://127.0.0.1:5000 (data is kept in a named volume)
+docker compose up --build web
+
+# CLI commands against the same data
+docker compose run --rm cli add 3000 -a Bank -c Salary -t income
+docker compose run --rm cli report
+```
+
+The image is based on `python:3.12-slim`, runs as a non-root user and stores the
+database in `/data`. The port is published on the host's loopback only, so the UI
+is not exposed to the network.
 
 ## Data model
 
@@ -172,6 +188,8 @@ fintracker/
 │   ├── schema.sql    # database schema
 │   └── __main__.py
 ├── tests/
+├── Dockerfile
+├── docker-compose.yml
 ├── pyproject.toml
 └── README.md
 ```
@@ -189,4 +207,5 @@ pytest
 ```
 
 Tests use a temporary database, so your real data is never touched.
-Continuous integration runs the suite on Python 3.10, 3.12 and 3.14.
+Continuous integration runs the suite on Python 3.10, 3.12 and 3.14, then
+builds the Docker image and smoke-tests it.

@@ -93,3 +93,23 @@ def test_budget_errors(client, app):
     add(client, app, amount="100", account="Bank", category="Salary", kind="income")
     r = post(client, app, "/budgets/set", category="Salary", amount="10")
     assert b"expense categories" in r.data
+
+
+@pytest.mark.parametrize("argv, expected_host", [
+    (["web"], "127.0.0.1"),
+    (["web", "--host", "0.0.0.0"], "0.0.0.0"),
+])
+def test_web_command_host(monkeypatch, tmp_path, argv, expected_host):
+    import sys
+    from fintracker import cli
+
+    monkeypatch.setenv("FINTRACKER_DB", str(tmp_path / "web.db"))
+    started = {}
+    monkeypatch.setattr("flask.Flask.run", lambda self, host, port: started.update(host=host, port=port))
+    monkeypatch.setattr(sys, "argv", ["fintracker", *argv])
+    cli.main()
+    assert started == {"host": expected_host, "port": 5000}
+
+
+def test_foreign_host_header_is_rejected(client):
+    assert client.get("/", headers={"Host": "evil.com"}).status_code == 400
