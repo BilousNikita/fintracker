@@ -36,6 +36,9 @@ def connect():
     return conn
 
 
+MAX_AMOUNT = Decimal("1000000000.00")
+
+
 def parse_amount(text):
     """Convert '12.50' to 1250 (cents). Positive only, max 2 decimal places."""
     try:
@@ -44,9 +47,10 @@ def parse_amount(text):
         raise ValueError(f"Invalid amount: {text}")
     if not d.is_finite() or d <= 0 or d.as_tuple().exponent < -2:
         raise ValueError("Amount must be > 0 with at most 2 decimal places")
-    # SQLite INTEGER stores signed 64-bit cents. Check before multiplying.
-    if d > Decimal("92233720368547758.07"):
-        raise ValueError("Amount exceeds the SQLite integer range")
+    # Cap single amounts far below SQLite's signed 64-bit INTEGER range, so that
+    # SUM() over balances and reports cannot overflow in realistic use.
+    if d > MAX_AMOUNT:
+        raise ValueError(f"Amount must not exceed {MAX_AMOUNT:,}")
     return int(d * 100)
 
 
@@ -630,8 +634,7 @@ def main():
     try:
         args.func(args)
     except csv.Error as exc:
-        print(f"Invalid CSV: {exc}")
-        sys.exit(1)
+        sys.exit(f"Invalid CSV: {exc}")
     except ValueError as e:
         sys.exit(f"Error: {e}")
 

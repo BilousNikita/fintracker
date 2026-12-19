@@ -508,14 +508,21 @@ def test_version(cli, capsys):
     assert f"fintracker {tracker.__version__}" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("amount", ["92233720368547758.08", "1e999999"])
-def test_amount_outside_sqlite_range(amount):
+@pytest.mark.parametrize("amount", ["1000000000.01", "92233720368547758.08", "1e999999"])
+def test_amount_above_limit(amount):
     with pytest.raises(ValueError):
         tracker.parse_amount(amount)
 
 
-def test_maximum_sqlite_amount():
-    assert tracker.parse_amount("92233720368547758.07") == 2**63 - 1
+def test_maximum_amount():
+    assert tracker.parse_amount("1000000000.00") == 100_000_000_000
+
+
+def test_totals_of_maximum_amounts_do_not_overflow(cli):
+    for _ in range(3):
+        cli("add", "1000000000", "-a", "Bank", "-c", "Salary", "-t", "income")
+    assert "3,000,000,000.00" in cli("balance") or "3000000000.00" in cli("balance")
+    cli("report")
 
 
 @pytest.mark.parametrize("row", [
@@ -528,7 +535,7 @@ def test_csv_invalid_row_never_saved(cli, tmp_path, row):
     for flags in [("--dry-run",), ()]:
         with pytest.raises(SystemExit) as error:
             cli("import", path, *flags)
-        assert error.value.code == 1
+        assert error.value.code not in (0, None)
     assert "No transactions found." in cli("list")
 
 
