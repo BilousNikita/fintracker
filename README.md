@@ -110,6 +110,7 @@ fintracker import transactions.csv
 ```
 
 Required columns: `date`, `amount`, `account`, `category`.
+Use unique column names. Quote amounts with a decimal comma (for example, `"12,50"`). Extra fields and malformed quotes abort the import. A single amount can be at most 1,000,000,000.00.
 Optional columns: `type` (default `expense`), `currency`, `note`.
 
 ```csv

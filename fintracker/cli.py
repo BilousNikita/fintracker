@@ -36,6 +36,9 @@ def connect():
     return conn
 
 
+MAX_AMOUNT = Decimal("1000000000.00")
+
+
 def parse_amount(text):
     """Convert '12.50' to 1250 (cents). Positive only, max 2 decimal places."""
     try:
@@ -44,6 +47,10 @@ def parse_amount(text):
         raise ValueError(f"Invalid amount: {text}")
     if not d.is_finite() or d <= 0 or d.as_tuple().exponent < -2:
         raise ValueError("Amount must be > 0 with at most 2 decimal places")
+    # Cap single amounts far below SQLite's signed 64-bit INTEGER range, so that
+    # SUM() over balances and reports cannot overflow in realistic use.
+    if d > MAX_AMOUNT:
+        raise ValueError(f"Amount must not exceed {MAX_AMOUNT:,}")
     return int(d * 100)
 
 
@@ -263,12 +270,16 @@ def cmd_import(args):
 
     records, errors = [], []
     with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
+        reader = csv.DictReader(f, strict=True)
+        if len(reader.fieldnames or []) != len(set(reader.fieldnames or [])):
+            sys.exit("Duplicate column names in CSV header")
         missing = REQUIRED_COLUMNS - set(reader.fieldnames or [])
         if missing:
             sys.exit(f"Missing columns: {', '.join(sorted(missing))}")
         for line_no, rec in enumerate(reader, start=2):  # line 1 is the header
             try:
+                if None in rec:
+                    raise ValueError("Extra CSV fields. Quote amounts containing commas.")
                 kind = (rec.get("type") or "expense").strip().lower()
                 if kind not in ("income", "expense"):
                     raise ValueError(f"Invalid type: {kind}")
@@ -622,6 +633,8 @@ def main():
         os.environ["FINTRACKER_DB"] = args.db
     try:
         args.func(args)
+    except csv.Error as exc:
+        sys.exit(f"Invalid CSV: {exc}")
     except ValueError as e:
         sys.exit(f"Error: {e}")
 
