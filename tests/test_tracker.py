@@ -506,3 +506,39 @@ def test_version(cli, capsys):
         cli("--version")
     assert exc.value.code == 0
     assert f"fintracker {tracker.__version__}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("amount", ["92233720368547758.08", "1e999999"])
+def test_amount_outside_sqlite_range(amount):
+    with pytest.raises(ValueError):
+        tracker.parse_amount(amount)
+
+
+def test_maximum_sqlite_amount():
+    assert tracker.parse_amount("92233720368547758.07") == 2**63 - 1
+
+
+@pytest.mark.parametrize("row", [
+    '2026-11-02,12,50,Cash,Food',
+    '2026-11-02,92233720368547758.08,Cash,Food',
+    '2026-11-02,10,Cash,"Food',
+])
+def test_csv_invalid_row_never_saved(cli, tmp_path, row):
+    path = write_csv(tmp_path, "date,amount,account,category\n2026-11-01,10,Cash,Food\n" + row + "\n")
+    for flags in [("--dry-run",), ()]:
+        with pytest.raises(SystemExit) as error:
+            cli("import", path, *flags)
+        assert error.value.code == 1
+    assert "No transactions found." in cli("list")
+
+
+def test_duplicate_csv_headers(cli, tmp_path):
+    path = write_csv(tmp_path, "date,amount,amount,account,category\n2026-11-01,10,20,Cash,Food\n")
+    with pytest.raises(SystemExit, match="Duplicate"):
+        cli("import", path)
+
+
+def test_quoted_decimal_comma(cli, tmp_path):
+    path = write_csv(tmp_path, 'date,amount,account,category\n2026-11-01,"12,50",Cash,Food\n')
+    cli("import", path)
+    assert "-12.50" in cli("list")

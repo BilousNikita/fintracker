@@ -44,6 +44,9 @@ def parse_amount(text):
         raise ValueError(f"Invalid amount: {text}")
     if not d.is_finite() or d <= 0 or d.as_tuple().exponent < -2:
         raise ValueError("Amount must be > 0 with at most 2 decimal places")
+    # SQLite INTEGER stores signed 64-bit cents. Check before multiplying.
+    if d > Decimal("92233720368547758.07"):
+        raise ValueError("Amount exceeds the SQLite integer range")
     return int(d * 100)
 
 
@@ -263,12 +266,16 @@ def cmd_import(args):
 
     records, errors = [], []
     with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
+        reader = csv.DictReader(f, strict=True)
+        if len(reader.fieldnames or []) != len(set(reader.fieldnames or [])):
+            sys.exit("Duplicate column names in CSV header")
         missing = REQUIRED_COLUMNS - set(reader.fieldnames or [])
         if missing:
             sys.exit(f"Missing columns: {', '.join(sorted(missing))}")
         for line_no, rec in enumerate(reader, start=2):  # line 1 is the header
             try:
+                if None in rec:
+                    raise ValueError("Extra CSV fields. Quote amounts containing commas.")
                 kind = (rec.get("type") or "expense").strip().lower()
                 if kind not in ("income", "expense"):
                     raise ValueError(f"Invalid type: {kind}")
@@ -622,6 +629,9 @@ def main():
         os.environ["FINTRACKER_DB"] = args.db
     try:
         args.func(args)
+    except csv.Error as exc:
+        print(f"Invalid CSV: {exc}")
+        sys.exit(1)
     except ValueError as e:
         sys.exit(f"Error: {e}")
 
